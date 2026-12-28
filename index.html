@@ -473,7 +473,7 @@ class Chip extends AudioWorkletProcessor {
             + x.nz * v.o * Math.exp(-v.t / x.nt);
           amp = v.vel * x.g;
         } else if (v.k === 'sheet') {                         // lamiera colpita: modi inarmonici che si spengono, con sferragliamento
-          const x = v.x, fr = [1, 1.47, 2.09, 2.83, 3.91, 5.17];
+          const x = v.x, fr = [1, 2.003, 2.997, 4.02, 5.43, 6.79];   // primi modi quasi armonici: campana intonata
           if (!v.m) v.m = [0, 0, 0, 0, 0, 0];
           s = 0;
           for (let j = 0; j < 6; j++) {
@@ -1753,19 +1753,30 @@ function trigger(i, v = 0.85, o = 0, src = 'x') {
 // ---------- Banco B dell'MPD218 (note 52–67): percussioni 8-bit ----------
 // Un colpo per ogni pad premuto (niente ripetizioni), non appare sullo schermo. Pad 15 e 16 restano Seed e Stop.
 const hum = (f, w = 0.015) => f * (1 + (Math.random() * 2 - 1) * w);   // ogni colpo è appena diverso
+// Nota intonata più vicina a f: nella scala e consonante col drone (o con la tonica se è spento), stesse regole della foresta.
+// Solo fondamentale, terza e quinta: così anche i pad tra loro formano sempre un accordo.
+// Il registro di ogni pad resta il suo; cambiando tonalità, scala o drone cambia la nota dal colpo successivo.
+function tuneHz(f) {
+  const m0 = 69 + 12 * Math.log2(f / 440), s = sc(); let best = Math.round(m0), bd = 99;
+  for (let m = Math.ceil(m0 - 7); m <= m0 + 7; m++) {
+    const k = s.indexOf(mod(m - S.tonic, 12));
+    if (k >= 0 && degW(k) >= 2.5 && Math.abs(m - m0) < bd) { bd = Math.abs(m - m0); best = m; }
+  }
+  return hum(440 * Math.pow(2, (best - 69) / 12), 0.002);   // ±3 centesimi: vivo ma intonato
+}
 const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lunghi = più morbido
-  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:hum(740, 0.004), lp:2600, at:0.0015}}),                                // 1 clavette
+  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(740), lp:2600, at:0.0015}}),                                // 1 clavette
   () => ({kind:'hat', decay:0.1, pan:0.3, x:{f:hum(1), lp:5500, at:0.003}}),                                               // 2 charlie
   () => ({kind:'kick', decay:0.34, f0:115, f1:44, x:{lp:420, at:0.004}}),                                                  // 3 cassa
   () => ({kind:'snare', decay:0.17, f0:165, nr:9000, x:{lp:2300, at:0.004}}),                                              // 4 rullante
-  () => ({kind:'skin', decay:0.3, pan:-0.2, x:{f:hum(196), drop:0.18, dt:0.018, len:0.065, m2:0.18, nz:0.1, nt:0.006, nr:6000, g:1.8, lp:1300, at:0.002}}),  // 5 bongo grave
-  () => ({kind:'skin', decay:0.24, pan:0.2, x:{f:hum(294), drop:0.15, dt:0.014, len:0.05, m2:0.18, nz:0.12, nt:0.005, nr:7000, g:1.9, lp:1700, at:0.002}}),  // 6 bongo acuto
-  () => ({kind:'sheet', decay:0.6, pan:-0.35, x:{f:hum(220, 0.004), len:0.17, rt:0.12, fm:0.35, nz:0.1, lp:1300, at:0.005}}),                                // 7 lamiera grande
-  () => ({kind:'sheet', decay:0.38, pan:0.35, x:{f:hum(440, 0.004), len:0.11, rt:0.08, fm:0.3, nz:0.1, lp:2000, at:0.004}}),                                 // 8 lamiera piccola
-  () => ({kind:'drop', decay:0.2, pan:-0.4, x:{f:hum(380, 0.05), up:0.9, rt:0.03, len:0.04, lp:2200, at:0.003}}),          // 9 goccia grave
-  () => ({kind:'drop', decay:0.15, pan:0.4, x:{f:hum(760, 0.05), up:0.8, rt:0.02, len:0.028, lp:3200, at:0.002}}),         // 10 goccia acuta
-  () => ({kind:'skin', decay:0.5, x:{f:hum(78), drop:0.25, dt:0.03, len:0.12, m2:0.18, nz:0.06, nt:0.012, nr:2500, g:2, lp:600, at:0.004}}),                 // 11 bodhran: colpo al centro
-  () => ({kind:'skin', decay:0.28, pan:0.15, x:{f:hum(147), drop:0.12, dt:0.02, len:0.055, m2:0.35, nz:0.2, nt:0.014, nr:4000, g:1.7, lp:1300, at:0.003}}),  // 12 bodhran: bordo
+  () => ({kind:'skin', decay:0.3, pan:-0.2, x:{f:tuneHz(196), drop:0.18, dt:0.018, len:0.065, m2:0.18, nz:0.1, nt:0.006, nr:6000, g:1.8, lp:1300, at:0.002}}),  // 5 bongo grave
+  () => ({kind:'skin', decay:0.24, pan:0.2, x:{f:tuneHz(294), drop:0.15, dt:0.014, len:0.05, m2:0.18, nz:0.12, nt:0.005, nr:7000, g:1.9, lp:1700, at:0.002}}),  // 6 bongo acuto
+  () => ({kind:'sheet', decay:0.6, pan:-0.35, x:{f:tuneHz(220), len:0.17, rt:0.12, fm:0.35, nz:0.1, lp:1300, at:0.005}}),                                // 7 lamiera grande
+  () => ({kind:'sheet', decay:0.38, pan:0.35, x:{f:tuneHz(440), len:0.11, rt:0.08, fm:0.3, nz:0.1, lp:2000, at:0.004}}),                                 // 8 lamiera piccola
+  () => ({kind:'drop', decay:0.2, pan:-0.4, x:{f:tuneHz(660) / 1.7, up:0.7, rt:0.012, len:0.04, lp:2200, at:0.003}}),          // 9 goccia grave
+  () => ({kind:'drop', decay:0.15, pan:0.4, x:{f:tuneHz(1320) / 1.7, up:0.7, rt:0.008, len:0.028, lp:3200, at:0.002}}),         // 10 goccia acuta
+  () => ({kind:'skin', decay:0.5, x:{f:tuneHz(78), drop:0.25, dt:0.03, len:0.12, m2:0.18, nz:0.06, nt:0.012, nr:2500, g:2, lp:600, at:0.004}}),                 // 11 bodhran: colpo al centro
+  () => ({kind:'skin', decay:0.28, pan:0.15, x:{f:tuneHz(147), drop:0.12, dt:0.02, len:0.055, m2:0.35, nz:0.2, nt:0.014, nr:4000, g:1.7, lp:1300, at:0.003}}),  // 12 bodhran: bordo
   () => ({kind:'fry', decay:0.32, x:{f:hum(73), lp:1500, at:0.006}}),                                                      // 13 fritto fuzz
   () => ({kind:'geiger', decay:0.24, pan:-0.15, x:{rate:60 + Math.random() * 60, tone:1, lp:3200, at:0.002}}),             // 14 geiger
 ];
