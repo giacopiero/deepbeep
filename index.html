@@ -262,6 +262,9 @@
   }
   #padsB .pad{min-height:96px;width:100%;box-sizing:border-box}
   @media (max-width:1000px){ .bankbar h2{display:none} .beats{margin-right:auto} }
+  #zoom{display:none;padding-left:9px;padding-right:9px;line-height:0}
+  @media (any-pointer:coarse){ #zoom{display:inline-block} }
+  body.nozoom{touch-action:pan-x pan-y}   /* zoom spento: le due dita non ingrandiscono */
 </style>
 </head>
 <body>
@@ -300,7 +303,7 @@
 </div>
 <main>
   <section>
-    <div class="bankbar"><h2>Pads · MPD218</h2><span class="beats" title="Eighth notes" aria-hidden="true"><i id="beat0"></i><i id="beat1"></i><i id="beat2"></i><i id="beat3"></i></span><button type="button" id="bankA" class="on" aria-pressed="true">Bank A · Forest</button><button type="button" id="bankB" aria-pressed="false">Bank B · Percussion</button></div>
+    <div class="bankbar"><h2>Pads · MPD218</h2><span class="beats" title="Eighth notes" aria-hidden="true"><i id="beat0"></i><i id="beat1"></i><i id="beat2"></i><i id="beat3"></i></span><button type="button" id="zoom" aria-pressed="false" aria-label="Two-finger zoom" title="Two-finger zoom"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5M4.5 6.5h4M6.5 4.5v4"/></svg></button><button type="button" id="bankA" class="on" aria-pressed="true">Bank A · Forest</button><button type="button" id="bankB" aria-pressed="false">Bank B · Percussion</button></div>
     <div id="pads" class="pads"></div>
     <div id="padsB" class="pads" hidden></div>
     <p class="hint">Bank A: every hit repeats 1 to 5 times, in time but irregularly. Bank B: one hit per press.<br><span class="kbd">Computer keyboard: rows 1-4 / Q-R / A-F / Z-V (same layout as the pads, top to bottom).<br></span>
@@ -2123,13 +2126,25 @@ function padActive(i, on) { const el = $('#pad' + i); if (el) el.classList.toggl
 function setOctave(o) { S.octave = clamp(o, 2, 6); $('#oct').value = S.octave; applyDroneTargets(); save(); }
 
 // ---------- Zoom con due dita ----------
-// Lo zoom è libero (minimo = grandezza originale). iOS però ingrandisce da solo quando si tocca un campo piccolo:
-// lo si blocca soltanto mentre un campo di testo o un menu è in uso.
+// Si attiva con la lente: da spenta le due dita non ingrandiscono mai (si suona tranquilli), spegnendola si torna a 1:1.
+// Il blocco vale anche mentre si usa un campo o un menu, perché iOS ingrandisce da solo i campi piccoli.
 const vpMeta = $('meta[name=viewport]'), VP = vpMeta.content;
+let zoomOn = false, inField = false;
+const vvScale = () => window.visualViewport ? visualViewport.scale : 1;
 const isField = e => e.target.matches && e.target.matches('select, input:not([type=range])');
-addEventListener('touchstart', e => { if (isField(e)) vpMeta.content = VP + ', maximum-scale=1'; }, {capture:true, passive:true});
-addEventListener('focusout', e => { if (isField(e)) vpMeta.content = VP; });
-addEventListener('touchstart', e => { if (!isField(e) && vpMeta.content !== VP && !(document.activeElement && isField({target:document.activeElement}))) vpMeta.content = VP; }, {passive:true});
+function applyZoom() {
+  const c = VP + (zoomOn && !inField ? '' : ', maximum-scale=1, user-scalable=no');
+  if (vpMeta.content !== c) vpMeta.content = c;
+  // se il browser non è tornato da solo a 1:1, il pizzico resta permesso finché non ci si torna a mano
+  document.body.classList.toggle('nozoom', !zoomOn && vvScale() < 1.02);
+  $('#zoom').classList.toggle('on', zoomOn); $('#zoom').setAttribute('aria-pressed', zoomOn);
+}
+$('#zoom').onclick = () => { zoomOn = !zoomOn; applyZoom(); };
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (!zoomOn) applyZoom(); });
+addEventListener('gesturestart', e => { if (!zoomOn && vvScale() < 1.02) e.preventDefault(); }, {passive:false});   // Safari
+addEventListener('touchstart', e => { if (isField(e)) { inField = true; applyZoom(); } }, {capture:true, passive:true});
+addEventListener('focusout', e => { if (isField(e)) { inField = false; applyZoom(); } });
+applyZoom();
 
 // ---------- Avvio ----------
 load();
