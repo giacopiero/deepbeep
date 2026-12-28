@@ -457,6 +457,7 @@ class Chip extends AudioWorkletProcessor {
           v.ph += 148 * (1 + 0.35 * Math.exp(-v.t / 0.008)) * dt; if (v.ph >= 1) v.ph -= 1;
           v.nl = (v.nl || 0) + (1 - Math.exp(-6.283185 * 650 * dt)) * (Math.random() * 2 - 1 - (v.nl || 0));   // rumore già scuro
           s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.04) * 0.8 + v.nl * 2.6 * Math.exp(-v.t / 0.045)
+            + (Math.random() * 2 - 1) * 1.15 * (1 - Math.exp(-v.t / 0.004)) * Math.exp(-v.t / 0.075)   // fruscio di spazzola, un po' più lungo del colpo
             + 0.45 * Math.sin(6.283185 * 430 * v.t) * Math.exp(-v.t / 0.006);
           amp = v.vel * 1.9;
         } else if (v.k === 'clave') {                         // clavette: due seni di legno, corti
@@ -1778,7 +1779,7 @@ const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lung
   () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(740), lp:2600, at:0.0015}}),                                // 1 clavette
   () => ({kind:'hat', decay:0.1, pan:0.3, x:{f:hum(1), lp:5500, at:0.003}}),                                               // 2 charlie
   () => ({kind:'feltkick', decay:0.36, x:{lp:300, at:0.001}}),                                                  // 3 cassa
-  () => ({kind:'feltsnare', decay:0.2, x:{lp:800, at:0.0008}}),                                              // 4 rullante
+  () => ({kind:'feltsnare', decay:0.28, x:{lp:1300, at:0.0008}}),                                              // 4 rullante
   () => ({kind:'skin', decay:0.3, pan:-0.2, x:{f:tuneHz(196), drop:0.18, dt:0.018, len:0.065, m2:0.18, nz:0.1, nt:0.006, nr:6000, g:1.8, lp:1300, at:0.002}}),  // 5 bongo grave
   () => ({kind:'skin', decay:0.24, pan:0.2, x:{f:tuneHz(294), drop:0.15, dt:0.014, len:0.05, m2:0.18, nz:0.12, nt:0.005, nr:7000, g:1.9, lp:1700, at:0.002}}),  // 6 bongo acuto
   () => ({kind:'sheet', decay:0.6, pan:-0.35, x:{f:tuneHz(220), len:0.17, rt:0.12, fm:0.35, nz:0.1, lp:1300, at:0.005}}),                                // 7 lamiera grande
