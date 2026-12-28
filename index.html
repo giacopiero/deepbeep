@@ -503,16 +503,19 @@ class Chip extends AudioWorkletProcessor {
           v.ph += x.f * (1 + x.up * (1 - Math.exp(-v.t / x.rt))) * dt; if (v.ph >= 1) v.ph -= 1;
           s = Math.sin(6.283185 * v.ph);
           amp = v.vel * Math.min(1, v.t / 0.002) * Math.exp(-v.t / x.len) * 1.9;
-        } else if (v.k === 'fry') {                           // fritto fuzz: olio che scoppietta dentro un fuzz saturo
-          const x = v.x;
-          if (!v.r1) { v.r1 = {x1:0, x2:0, y1:0, y2:0}; v.ce = 0; v.cs = 1; v.hd = 0; }
-          if (Math.random() < 120 * dt) { v.ce = 0.4 + Math.random() * 0.6; v.cs = -v.cs; }
-          v.ce *= 1 - 900 * dt;
-          v.ph += x.f * (1 + 0.15 * v.ce) * dt; if (v.ph >= 1) v.ph -= 1;
+        } else if (v.k === 'fry') {                           // fritto fuzz: disturbo radio senza nota, scariche irregolari con buchi e scoppiettii
+          if (!v.r1) { v.r1 = {x1:0, x2:0, y1:0, y2:0}; v.nx = 0; v.gt = v.g0 = 1; v.fc = v.f1 = 1800; v.ce = 0; }
+          if (v.t >= v.nx) {                                    // ogni 3–35 ms cambia intensità e colore della scarica
+            v.nx = v.t + 0.003 + 0.032 * Math.random() * Math.random();
+            v.gt = v.t < 0.004 ? 1 : Math.random() < 0.35 ? 0.04 : 0.3 + 0.7 * Math.random();
+            v.f1 = 700 * Math.pow(5, Math.random());
+          }
+          v.g0 += (v.gt - v.g0) * 700 * dt; v.fc += (v.f1 - v.fc) * 300 * dt;
+          if (Math.random() < 90 * dt) v.ce = 1;               // scoppiettii
+          v.ce *= 1 - 1100 * dt;
           const nz = Math.random() * 2 - 1;
-          const fz = Math.tanh(((2 * v.ph - 1) * 0.5 + nz * v.ce * 1.6 + nz * 0.05) * 3);
-          s = fz * 0.45 + 1.1 * bp(v.r1, 1500 + 1800 * v.ce, 2.5, fz);
-          amp = v.vel * Math.min(1, v.t / 0.003) * Math.pow(e, 1.4) * 1.05;
+          s = Math.tanh((bp(v.r1, v.fc, 0.7, nz) * 2.2 * v.g0 + nz * v.ce * 0.9) * 3);
+          amp = v.vel * Math.pow(e, 1.2) * 1.3;
         } else if (v.k === 'noise') {
           v.acc += f * 8 * dt; let c = 0;
           while (v.acc >= 1 && c < 64) {
@@ -1804,11 +1807,6 @@ function tuneHz(f) {
   }
   return hum(440 * Math.pow(2, (best - 69) / 12), 0.002);   // ±3 centesimi: vivo ma intonato
 }
-// Nota alta a caso FUORI dalla scala scelta (per il fritto fuzz)
-function offScaleHz() {
-  const c = []; for (let m = 76; m <= 96; m++) if (!sc().includes(mod(m - S.tonic, 12))) c.push(m);
-  return 440 * Math.pow(2, (c[Math.floor(Math.random() * c.length)] - 69) / 12);
-}
 const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lunghi = più morbido
   () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(740), lp:2600, at:0.0015}}),                                // 1 clavette
   () => ({kind:'hat', decay:0.1, pan:0.3, x:{f:hum(1), lp:5500, at:0.003}}),                                               // 2 charlie
@@ -1822,7 +1820,7 @@ const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lung
   () => ({kind:'drop', decay:0.15, pan:0.4, x:{f:tuneHz(1320) / 1.7, up:0.7, rt:0.008, len:0.028, lp:3200, at:0.002}}),         // 10 goccia acuta
   () => ({kind:'skin', decay:0.5, x:{f:tuneHz(78), drop:0.25, dt:0.03, len:0.12, m2:0.18, nz:0.06, nt:0.012, nr:2500, g:2, lp:600, at:0.004}}),                 // 11 bodhran: colpo al centro
   () => ({kind:'skin', decay:0.28, pan:0.15, x:{f:tuneHz(147), drop:0.12, dt:0.02, len:0.055, m2:0.35, nz:0.2, nt:0.014, nr:4000, g:1.7, lp:1300, at:0.003}}),  // 12 bodhran: bordo
-  () => ({kind:'fry', decay:0.32, x:{f:offScaleHz(), lp:3200, at:0.004}}),                                                      // 13 fritto fuzz
+  () => ({kind:'fry', decay:0.28 + Math.random() * 0.14, x:{lp:3600, at:0.002}}),                                                      // 13 fritto fuzz
   () => ({kind:'geiger', decay:0.24, pan:-0.15, x:{rate:60 + Math.random() * 60, tone:1, lp:3200, at:0.002}}),             // 14 geiger
 ];
 const PERC_ROAR = 14;
