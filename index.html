@@ -242,8 +242,9 @@
     table{font-size:11px}
   }
   .beats{display:inline-flex;gap:8px;margin-right:4px}
-  .beats i{width:12px;height:12px;border-radius:50%;background:#3a1512;box-shadow:inset 0 1px 2px #000,0 0 0 1px #0008}
-  .beats i.on{background:#ff5a3c;box-shadow:0 0 10px 2px #ff5a3caa,0 0 0 1px #0008}
+  .beats i{--off:#12301a;--on:#5dff7a;width:12px;height:12px;border-radius:50%;background:var(--off);box-shadow:inset 0 1px 2px #000,0 0 0 1px #0008}
+  .beats i:first-child{--off:#3a1512;--on:#ff4a30}
+  .beats i.on{background:var(--on);box-shadow:0 0 9px 1px var(--on),0 0 0 1px #0008}
   .pads[hidden]{display:none}
   .bankbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
   .bankbar h2{margin:0;flex:1 1 auto}
@@ -286,7 +287,7 @@
 </div>
 <main>
   <section>
-    <div class="bankbar"><h2>Pads · MPD218</h2><span class="beats" title="Beat: left 1 and 3, right 2 and 4" aria-hidden="true"><i id="beat0"></i><i id="beat1"></i></span><button type="button" id="bankA" class="on" aria-pressed="true">Bank A · Forest</button><button type="button" id="bankB" aria-pressed="false">Bank B · Percussion</button></div>
+    <div class="bankbar"><h2>Pads · MPD218</h2><span class="beats" title="Eighth notes" aria-hidden="true"><i id="beat0"></i><i id="beat1"></i><i id="beat2"></i><i id="beat3"></i></span><button type="button" id="bankA" class="on" aria-pressed="true">Bank A · Forest</button><button type="button" id="bankB" aria-pressed="false">Bank B · Percussion</button></div>
     <div id="pads" class="pads"></div>
     <div id="padsB" class="pads" hidden></div>
     <p class="hint">Bank A: every hit repeats 1 to 5 times, in time but irregularly. Bank B: one hit per press.<br><span class="kbd">Computer keyboard: rows 1-4 / Q-R / A-F / Z-V (same layout as the pads, top to bottom).<br></span>
@@ -1657,7 +1658,7 @@ function tripletBeat(L, v) {
 }
 let tripMelUntil = -1;
 function autoStep() {
-  if (tick % 2 === 0) beat.q.push({t:S.at, n:tick / 2});   // led del tempo
+  beat.q.push({t:S.at, n:tick});   // led del tempo
   const R = P.randomness, W = wild(), T = R > 0.9 ? (R - 0.9) / 0.1 : -1;
   const dens = 0.25 + 0.55 * R + 0.2 * W, r = rnd(), v = 0.5 - 0.2 * W + rnd() * (0.4 + 0.4 * W), b = tick % 8, L = S.layers;
   // terzine sopra il 90%: sul tempo, con probabilità che sale fino al 100%
@@ -1923,20 +1924,20 @@ function pollGamepad() {
   setMod('delayFb', 'r2', r2 * 0.5); setMod('reverb', 'r2', r2 * 0.5);
 }
 // ---------- Led del tempo ----------
-// Con Auto acceso seguono i suoi quarti (coda riempita da autoStep con l'istante audio esatto);
+// Con Auto acceso seguono le sue crome (coda riempita da autoStep con l'istante audio esatto);
 // con Auto spento continuano da soli allo stesso tempo, come un metronomo visivo.
 const beat = {q:[], last:-1, n:-1};
 function updateBeat() {
   if (!audioOK()) return;
-  const t = ctx.currentTime, len = 60 / bpm(eff('tempo'));
+  const t = ctx.currentTime, len = 60 / bpm(eff('tempo')) / 2;   // una croma
   if (S.auto) { while (beat.q.length && beat.q[0].t <= t) { const b = beat.q.shift(); beat.last = b.t; beat.n = b.n; } }
   else {
     beat.q.length = 0;
     if (beat.last < 0 || t - beat.last > 2 * len) { beat.last = t; beat.n++; }   // avvio, o ritorno dallo sfondo
     else if (t >= beat.last + len) { beat.last += len; beat.n++; }
   }
-  const on = beat.last >= 0 && t - beat.last < Math.min(0.12, len * 0.35);
-  for (const k of [0, 1]) $('#beat' + k).classList.toggle('on', on && beat.n % 2 === k);
+  const on = beat.last >= 0 && t - beat.last < Math.min(0.12, len * 0.6);
+  for (let k = 0; k < 4; k++) $('#beat' + k).classList.toggle('on', on && beat.n % 4 === k);
 }
 let lastNow = 0;
 function loop(now) {
