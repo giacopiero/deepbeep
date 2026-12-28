@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
 <title>DEEPBEEP</title>
 <!-- icona e modalità app per la schermata Home di iPhone/iPad -->
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -252,7 +252,7 @@
   .bankbar h2{margin:0;flex:1 1 auto}
   .bankbar button.on{background:var(--gen);color:#1a1a12;text-shadow:none}
   /* levetta dentro il pad: sottile, così resta spazio per suonare */
-  .pvol input[type=range]{height:18px}
+  .pvol input[type=range]{height:18px;touch-action:pinch-zoom}   /* con la pagina ingrandita un dito muove la levetta, non la pagina */
   .pvol input[type=range]::-webkit-slider-thumb{width:12px;height:16px;margin-top:-6px}
   .pvol input[type=range]::-moz-range-thumb{width:12px;height:16px}
   @media (pointer:coarse){
@@ -2121,6 +2121,15 @@ function flashPad(i) { const el = $('#pad' + i); if (!el) return; el.classList.a
 function padHeld(i, on) { const el = $('#pad' + i); if (el) el.classList.toggle('held', on); }
 function padActive(i, on) { const el = $('#pad' + i); if (el) el.classList.toggle('active', on); }
 function setOctave(o) { S.octave = clamp(o, 2, 6); $('#oct').value = S.octave; applyDroneTargets(); save(); }
+
+// ---------- Zoom con due dita ----------
+// Lo zoom è libero (minimo = grandezza originale). iOS però ingrandisce da solo quando si tocca un campo piccolo:
+// lo si blocca soltanto mentre un campo di testo o un menu è in uso.
+const vpMeta = $('meta[name=viewport]'), VP = vpMeta.content;
+const isField = e => e.target.matches && e.target.matches('select, input:not([type=range])');
+addEventListener('touchstart', e => { if (isField(e)) vpMeta.content = VP + ', maximum-scale=1'; }, {capture:true, passive:true});
+addEventListener('focusout', e => { if (isField(e)) vpMeta.content = VP; });
+addEventListener('touchstart', e => { if (!isField(e) && vpMeta.content !== VP && !(document.activeElement && isField({target:document.activeElement}))) vpMeta.content = VP; }, {passive:true});
 
 // ---------- Avvio ----------
 load();
