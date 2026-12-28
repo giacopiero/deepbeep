@@ -841,7 +841,7 @@ let saveT;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => localStorage.setItem('deepbeep', JSON.stringify(
-    {P, ccMap, mapVer:MAP_VERSION, tonic:S.tonic, scale:S.scale, octave:S.octave, ftype:S.ftype, ftypeVer:2, seed, layers:S.layers, percVer:2, percVol:S.percVol})), 300);
+    {P, ccMap, mapVer:MAP_VERSION, tonic:S.tonic, scale:S.scale, octave:S.octave, ftype:S.ftype, ftypeVer:2, seed, layers:S.layers, percVer:2, percVol:S.percVol, pvolVer:2})), 300);
 }
 function load() {
   PDEF.forEach(p => P[p.id] = p.d);
@@ -853,7 +853,7 @@ function load() {
       if (d.octave) S.octave = d.octave; if (d.ftype && d.ftypeVer === 2) S.ftype = d.ftype;   // salvataggi precedenti: si riparte da 'Nessuno'
       if (d.seed != null) seed = d.seed;
       if (d.layers) Object.assign(S.layers, d.layers);
-      if (Array.isArray(d.percVol)) d.percVol.slice(0, 14).forEach((x, i) => { if (isFinite(x) && x !== null) S.percVol[i] = clamp(+x, PVOL_MIN, PVOL_MAX); });
+      if (Array.isArray(d.percVol) && (d.pvolVer === 2 || d.percVol.some(x => x))) d.percVol.slice(0, 14).forEach((x, i) => { if (isFinite(x) && x !== null) S.percVol[i] = clamp(+x, PVOL_MIN, PVOL_MAX); });
     }
   } catch (e) {}
 }
@@ -1849,7 +1849,8 @@ const PERC_ROAR = 14;
 const PERC_DB = [0.8, 4.5, -4, 1, -3.3, -2.8, -1.5, 0.1, -0.5, 0.4, -5.8, -2.2, -2.2, 6.7];
 // Levette di volume dentro i pad del banco B: da −18 a +12 dB, 0 = livello pareggiato, tutta a sinistra = muto
 const PVOL_MIN = -18, PVOL_MAX = 12;
-S.percVol = Array(14).fill(0);
+const PVOL_DEF = [0, 0, 0, 0, 0, 0, -6, -6, -6, -6, 0, 0, 0, 0];   // livelli di partenza scelti a orecchio: lamiere e gocce a −6
+S.percVol = [...PVOL_DEF];
 const pvolText = d => d <= PVOL_MIN ? 'off' : (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + ' dB';
 function setPercVol(i, d) {
   S.percVol[i] = Math.max(PVOL_MIN, Math.min(PVOL_MAX, Math.round(d)));
@@ -1995,7 +1996,7 @@ function buildUI() {
     document.querySelectorAll('.prm.target').forEach(el => el.classList.remove('target'));
     monitor(learnOn ? 'MIDI Learn: tap a parameter, then turn a knob' : ''); };
   $('#resetmap').onclick = () => { ccMap = {...DEFAULT_CC}; refreshCCBadges(); save(); };
-  $('#resetpar').onclick = () => { PDEF.forEach(p => setParam(p.id, p.d)); S.percVol.forEach((_, i) => setPercVol(i, 0)); const f = $('#ftype'); f.value = 'none'; f.onchange({target:f}); };
+  $('#resetpar').onclick = () => { PDEF.forEach(p => setParam(p.id, p.d)); PVOL_DEF.forEach((d, i) => setPercVol(i, d)); const f = $('#ftype'); f.value = 'none'; f.onchange({target:f}); };
 
   // pad: riga in alto = pad 13-16, riga in basso = pad 1-4 (come sull'MPD218)
   const pads = $('#pads');
@@ -2022,11 +2023,11 @@ function buildUI() {
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     $('#padsB').appendChild(el);
     if (!PERC[i]) continue;      // Roar e Stop: niente volume
-    el.insertAdjacentHTML('beforeend', `<b class="gp"></b><label class="pvol" title="Volume (double-click: 0 dB)"><input type="range" min="${PVOL_MIN}" max="${PVOL_MAX}" step="1" aria-label="${PERC_NAMES[i]} volume"></label>`);
+    el.insertAdjacentHTML('beforeend', `<b class="gp"></b><label class="pvol" title="Volume (double-click: default)"><input type="range" min="${PVOL_MIN}" max="${PVOL_MAX}" step="1" aria-label="${PERC_NAMES[i]} volume"></label>`);
     const sl = el.querySelector('input');
     for (const ev of ['pointerdown', 'pointerup', 'pointercancel']) el.querySelector('.pvol').addEventListener(ev, e => e.stopPropagation());   // la levetta non suona il pad
     sl.oninput = () => setPercVol(i, +sl.value);
-    sl.ondblclick = () => setPercVol(i, 0);
+    sl.ondblclick = () => setPercVol(i, PVOL_DEF[i]);
     sl.addEventListener('pointerup', () => setTimeout(() => sl.blur()));   // così la tastiera torna subito ai pad
     setPercVol(i, S.percVol[i]);
   }
