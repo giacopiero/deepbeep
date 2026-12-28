@@ -454,12 +454,12 @@ class Chip extends AudioWorkletProcessor {
           s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.085) + 0.35 * Math.sin(6.283185 * 150 * v.t) * Math.exp(-v.t / 0.009);
           amp = v.vel * 2.2;
         } else if (v.k === 'feltsnare') {                     // rullante coperto: pelle smorzata + cordiera ovattata + "toc"
-          v.ph += 148 * (1 + 0.35 * Math.exp(-v.t / 0.008)) * dt; if (v.ph >= 1) v.ph -= 1;
+          v.ph += 190 * (1 + 0.35 * Math.exp(-v.t / 0.008)) * dt; if (v.ph >= 1) v.ph -= 1;
           v.nl = (v.nl || 0) + (1 - Math.exp(-6.283185 * 650 * dt)) * (Math.random() * 2 - 1 - (v.nl || 0));   // rumore già scuro
-          s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.04) * 0.8 + v.nl * 2.6 * Math.exp(-v.t / 0.045)
+          s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.022) * 0.4 + v.nl * 2.2 * Math.exp(-v.t / 0.045)
             + (Math.random() * 2 - 1) * 1.15 * (1 - Math.exp(-v.t / 0.004)) * Math.exp(-v.t / 0.075)   // fruscio di spazzola, un po' più lungo del colpo
             + 0.45 * Math.sin(6.283185 * 430 * v.t) * Math.exp(-v.t / 0.006);
-          amp = v.vel * 1.9;
+          amp = v.vel * 2.8;
         } else if (v.k === 'clave') {                         // clavette: due seni di legno, corti
           v.ph += v.x.f * dt; if (v.ph >= 1) v.ph -= 1;
           s = Math.sin(6.283185 * v.ph) + 0.2 * Math.sin(6.283185 * v.x.f * 2.71 * v.t) * Math.exp(-v.t / 0.006);
@@ -508,7 +508,7 @@ class Chip extends AudioWorkletProcessor {
           const nz = Math.random() * 2 - 1;
           const fz = Math.tanh(((2 * v.ph - 1) * 0.5 + nz * v.ce * 1.6 + nz * 0.05) * 3);
           s = fz * 0.45 + 1.1 * bp(v.r1, 1500 + 1800 * v.ce, 2.5, fz);
-          amp = v.vel * Math.min(1, v.t / 0.003) * Math.pow(e, 1.4) * 1.8;
+          amp = v.vel * Math.min(1, v.t / 0.003) * Math.pow(e, 1.4) * 1.05;
         } else if (v.k === 'noise') {
           v.acc += f * 8 * dt; let c = 0;
           while (v.acc >= 1 && c < 64) {
@@ -610,8 +610,11 @@ registerProcessor('drone', Drone);
 // --- Roarpusher: ripetitore stile Beat Repeat che accelera (1/8 → 1/16 → 1/32 → 1/64) e sale di tono,
 //     passato in una catena stile Roar: saturazione/wavefolder → filtro risonante che si apre → feedback ---
 class Pusher extends AudioWorkletProcessor {
-  constructor() {
+  constructor(o) {
     super();
+    // pre (percussioni): tiene in memoria gli ultimi 2 s, così Roar ripete il colpo appena suonato; se non c'è, aspetta il prossimo
+    this.pre = !!(o && o.processorOptions && o.processorOptions.pre); this.hW = 0;
+    this.hist = this.pre ? [new Float32Array(sampleRate * 2), new Float32Array(sampleRate * 2)] : null;
     const sr = sampleRate;
     this.cap = [new Float32Array(sr * 2), new Float32Array(sr * 2)];   // fetta catturata
     this.fbb = [new Float32Array(sr * 2), new Float32Array(sr * 2)];   // linea di feedback
@@ -628,9 +631,23 @@ class Pusher extends AudioWorkletProcessor {
         this.on = true; this.t = 0; this.rec = 0; this.rp = 0; this.off = 0; this.vel = d.vel; this.tail = sampleRate * 8;
         this.Ls = Math.max(256, Math.min(this.cap[0].length, Math.round(d.grid * sampleRate)));
         this.fbD = Math.max(64, Math.round(this.Ls * 0.75));
+        if (this.pre) this.grab();
       } else if (d.type === 'off') this.on = false;
-      else if (d.type === 'kill') { this.on = false; this.w = 0; this.tail = 0; this.fbb.forEach(b => b.fill(0)); this.f.forEach(x => { x.a = x.b = 0; }); }
+      else if (d.type === 'kill') { if (this.pre) this.hist.forEach(b => b.fill(0)); this.on = false; this.w = 0; this.tail = 0; this.fbb.forEach(b => b.fill(0)); this.f.forEach(x => { x.a = x.b = 0; }); }
     };
+  }
+  // prende dalla memoria la fetta più forte degli ultimi istanti (fino a 2 fette indietro)
+  grab() {
+    const N = this.hist[0].length, Ls = Math.min(this.Ls, N >> 2), at = (c, back) => this.hist[c][(this.hW - back + 2 * N) % N];
+    let best = 0, bp = 0.004;
+    for (const m of [1, 1.5, 2, 2.5, 3]) {
+      const b0 = Math.round(Ls * m); let pk = 0;
+      for (let i = 0; i < Ls; i++) pk = Math.max(pk, Math.abs(at(0, b0 - i)), Math.abs(at(1, b0 - i)));
+      if (pk > bp * 1.05) { bp = pk; best = b0; }
+    }
+    if (!best) return;
+    for (let c = 0; c < 2; c++) for (let i = 0; i < this.Ls; i++) this.cap[c][i] = i < Ls ? at(c, best - i) : 0;
+    this.rec = this.Ls; this.findOnset();
   }
   // la ripetizione parte dall'attacco più forte della fetta catturata, così anche le fette corte (1/64) hanno suono
   findOnset() {
@@ -642,6 +659,9 @@ class Pusher extends AudioWorkletProcessor {
   process(ins, outs) {
     const inp = ins[0], oL = outs[0][0], oR = outs[0][1], n = oL.length, sr = sampleRate;
     const iL = inp && inp[0] ? inp[0] : null, iR = inp && inp[1] ? inp[1] : iL;
+    if (this.pre) for (let i = 0; i < n; i++) {
+      this.hist[0][this.hW] = iL ? iL[i] : 0; this.hist[1][this.hW] = iR ? iR[i] : 0; this.hW = (this.hW + 1) % this.hist[0].length;
+    }
     if (!this.on && this.w < 1e-4 && this.tail <= 0) {          // a riposo: passa il segnale com'è
       if (iL) { oL.set(iL); oR.set(iR); } else { oL.fill(0); oR.fill(0); }
       return true;
@@ -669,7 +689,8 @@ class Pusher extends AudioWorkletProcessor {
       this.w += (wt - this.w) * kw;
       const xL = iL ? iL[i] : 0, xR = iR ? iR[i] : 0;
       if (this.on && this.rec < this.Ls) {
-        this.cap[0][this.rec] = xL; this.cap[1][this.rec] = xR;
+        if (this.pre && this.rec === 0 && Math.abs(xL) < 0.004 && Math.abs(xR) < 0.004) this.rec = -1;   // silenzio: aspetta il colpo
+        else { this.cap[0][this.rec] = xL; this.cap[1][this.rec] = xR; }
         if (++this.rec === this.Ls) this.findOnset();
       }
       // lettura della fetta con gate morbido ai bordi (niente click)
@@ -811,7 +832,9 @@ function load() {
 }
 
 // ---------- Audio ----------
-let ctx = null, chip = null, perc = null, drone = null, pusher = null; const N = {};
+let ctx = null, chip = null, perc = null, drone = null, pusher = null, pusherB = null; const N = {};
+// Roar: un motore per la foresta e uno per le percussioni, comandati insieme dagli stessi pad e dalle stesse levette
+const toPushers = m => { pusher.port.postMessage(m); pusherB.port.postMessage(m); };
 function makeIR(sec) {
   const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch);
@@ -862,8 +885,9 @@ async function startAudio() {
   N.shaper.oversample = '2x'; N.irBuf = makeIR(3.5);
   N.comp.threshold.value = -10; N.comp.ratio.value = 12; N.comp.knee.value = 6; N.comp.attack.value = 0.003; N.comp.release.value = 0.2;
   pusher = new AudioWorkletNode(ctx, 'pusher', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[2]});
+  pusherB = new AudioWorkletNode(ctx, 'pusher', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[2], processorOptions:{pre:true}});
   chip.connect(pusher); pusher.connect(N.chipGain); drone.connect(N.droneGain);
-  perc.connect(N.percGain); N.percGain.connect(N.percFilter); N.percFilter.connect(N.master);   // banco B: niente drive né delay (il riverbero è in buildFX)
+  perc.connect(pusherB); pusherB.connect(N.percGain); N.percGain.connect(N.percFilter); N.percFilter.connect(N.master);   // banco B: niente drive né delay (il riverbero è in buildFX)
   N.chipGain.connect(N.filter); N.droneGain.connect(N.filter);
   N.filter.connect(N.shaper); N.shaper.connect(N.dry); N.dry.connect(N.master);
   buildFX();
@@ -932,21 +956,21 @@ function applyParam(id) {
     case 'delayFb': ramp(N.fb.gain, v * 0.92); break;
     case 'reverb': ramp(N.revWet.gain, v * 0.9); break;
     case 'master': ramp(N.master.gain, v); break;
-    case 'chipLvl': ramp(N.chipGain.gain, v); ramp(N.percGain.gain, v * 1.7); break;
+    case 'chipLvl': ramp(N.chipGain.gain, v); ramp(N.percGain.gain, v * 2.4); break;
     case 'droneLvl': ramp(N.droneGain.gain, v); break;
     case 'duty': chip.port.postMessage({type:'set', v:{duty:dutyOf(v)}}); break;
     case 'crush': chip.port.postMessage({type:'set', v:{hold:1 + Math.floor(v * v * 24), bits:16 - v * 12}}); break;
     case 'percCrush': perc.port.postMessage({type:'set', v:{hold:1 + Math.floor(v * v * 24), bits:v > 0 ? 10 - v * 7 : 16, cg:4}}); break;
     case 'spread': case 'drift': case 'shape': drone.port.postMessage({type:'set', v:{[id]:v}}); break;
     case 'slew': drone.port.postMessage({type:'set', v:{slew:slewSec(v)}}); break;
-    case 'apDrive': pusher.port.postMessage({type:'set', v:{drive:v}}); break;
-    case 'apRise': pusher.port.postMessage({type:'set', v:{rise:riseSec(v)}}); break;
-    case 'apPitch': pusher.port.postMessage({type:'set', v:{pitch:v * 12}}); break;
-    case 'apFb': pusher.port.postMessage({type:'set', v:{fb:v}}); break;
-    case 'apModRate': pusher.port.postMessage({type:'set', v:{modRate:modHz(v)}}); break;
-    case 'apModShape': pusher.port.postMessage({type:'set', v:{modShape:v}}); break;
-    case 'apModDepth': pusher.port.postMessage({type:'set', v:{modDepth:v}}); break;
-    case 'apEnv': pusher.port.postMessage({type:'set', v:{envAmt:v}}); break;
+    case 'apDrive': toPushers({type:'set', v:{drive:v}}); break;
+    case 'apRise': toPushers({type:'set', v:{rise:riseSec(v)}}); break;
+    case 'apPitch': toPushers({type:'set', v:{pitch:v * 12}}); break;
+    case 'apFb': toPushers({type:'set', v:{fb:v}}); break;
+    case 'apModRate': toPushers({type:'set', v:{modRate:modHz(v)}}); break;
+    case 'apModShape': toPushers({type:'set', v:{modShape:v}}); break;
+    case 'apModDepth': toPushers({type:'set', v:{modDepth:v}}); break;
+    case 'apEnv': toPushers({type:'set', v:{envAmt:v}}); break;
   }
 }
 function eff(id) { let v = P[id]; const m = MOD[id]; if (m) for (const k in m) v += m[k]; return clamp(v); }
@@ -1570,11 +1594,11 @@ const push = {src:new Set()};
 function pushHold(src, on, v = 0.85) {
   const was = push.src.size > 0;
   if (on) push.src.add(src); else push.src.delete(src);
-  const now = push.src.size > 0; padHeld(7, now);
+  const now = push.src.size > 0; padHeld(7, now); padHeld('B14', now);
   if (!pusher || now === was) return;
-  pusher.port.postMessage(now ? {type:'on', vel:v, grid:60 / bpm(eff('tempo')) / 2} : {type:'off'});
+  toPushers(now ? {type:'on', vel:v, grid:60 / bpm(eff('tempo')) / 2} : {type:'off'});
 }
-function pushRelease() { const was = push.src.size > 0; push.src.clear(); padHeld(7, false); if (pusher && was) pusher.port.postMessage({type:'off'}); }
+function pushRelease() { const was = push.src.size > 0; push.src.clear(); padHeld(7, false); padHeld('B14', false); if (pusher && was) toPushers({type:'off'}); }
 function mutate(ids) { const w = 0.15 + 0.5 * P.randomness; ids.forEach(id => setParam(id, P[id] + (rnd() * 2 - 1) * w)); }
 
 // Auto: il tempo lo tiene l'orologio audio. Il browser decide i passi con un po' di anticipo
@@ -1682,7 +1706,7 @@ function panic() {
   const t = ctx.currentTime;
   N.master.gain.cancelScheduledValues(t); N.master.gain.setTargetAtTime(0, t, 0.006);
   setTimeout(() => {
-    chip.port.postMessage({type:'panic'}); perc.port.postMessage({type:'panic'}); drone.port.postMessage({type:'kill'}); pusher.port.postMessage({type:'kill'});
+    chip.port.postMessage({type:'panic'}); perc.port.postMessage({type:'panic'}); drone.port.postMessage({type:'kill'}); toPushers({type:'kill'});
     buildFX();
     setTimeout(() => applyParam('master'), 30);
   }, 40);
@@ -1762,7 +1786,7 @@ function trigger(i, v = 0.85, o = 0, src = 'x') {
   if (S.at) setTimeout(() => flashPad(i), Math.max(0, (S.at - ctx.currentTime) * 1000)); else flashPad(i);
 }
 // ---------- Banco B dell'MPD218 (note 52–67): percussioni 8-bit ----------
-// Un colpo per ogni pad premuto (niente ripetizioni), non appare sullo schermo. Pad 15 e 16 restano Seed e Stop.
+// Un colpo per ogni pad premuto (niente ripetizioni), non appare sullo schermo. Pad 15 = Roar (lo stesso del banco A), pad 16 = Stop.
 const hum = (f, w = 0.015) => f * (1 + (Math.random() * 2 - 1) * w);   // ogni colpo è appena diverso
 // Nota intonata più vicina a f: nella scala e consonante col drone (o con la tonica se è spento), stesse regole della foresta.
 // Solo fondamentale, terza e quinta: così anche i pad tra loro formano sempre un accordo.
@@ -1774,6 +1798,11 @@ function tuneHz(f) {
     if (k >= 0 && degW(k) >= 2.5 && Math.abs(m - m0) < bd) { bd = Math.abs(m - m0); best = m; }
   }
   return hum(440 * Math.pow(2, (best - 69) / 12), 0.002);   // ±3 centesimi: vivo ma intonato
+}
+// Nota alta a caso FUORI dalla scala scelta (per il fritto fuzz)
+function offScaleHz() {
+  const c = []; for (let m = 76; m <= 96; m++) if (!sc().includes(mod(m - S.tonic, 12))) c.push(m);
+  return 440 * Math.pow(2, (c[Math.floor(Math.random() * c.length)] - 69) / 12);
 }
 const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lunghi = più morbido
   () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(740), lp:2600, at:0.0015}}),                                // 1 clavette
@@ -1788,19 +1817,22 @@ const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lung
   () => ({kind:'drop', decay:0.15, pan:0.4, x:{f:tuneHz(1320) / 1.7, up:0.7, rt:0.008, len:0.028, lp:3200, at:0.002}}),         // 10 goccia acuta
   () => ({kind:'skin', decay:0.5, x:{f:tuneHz(78), drop:0.25, dt:0.03, len:0.12, m2:0.18, nz:0.06, nt:0.012, nr:2500, g:2, lp:600, at:0.004}}),                 // 11 bodhran: colpo al centro
   () => ({kind:'skin', decay:0.28, pan:0.15, x:{f:tuneHz(147), drop:0.12, dt:0.02, len:0.055, m2:0.35, nz:0.2, nt:0.014, nr:4000, g:1.7, lp:1300, at:0.003}}),  // 12 bodhran: bordo
-  () => ({kind:'fry', decay:0.32, x:{f:hum(73), lp:1500, at:0.006}}),                                                      // 13 fritto fuzz
+  () => ({kind:'fry', decay:0.32, x:{f:offScaleHz(), lp:3200, at:0.004}}),                                                      // 13 fritto fuzz
   () => ({kind:'geiger', decay:0.24, pan:-0.15, x:{rate:60 + Math.random() * 60, tone:1, lp:3200, at:0.002}}),             // 14 geiger
 ];
-function triggerPerc(i, vel) {
+const PERC_ROAR = 14;
+function releasePerc(i, src) { if (i === PERC_ROAR) release(7, src); }
+function triggerPerc(i, vel, src = 'x') {
   flashPad('B' + i);
+  if (i === PERC_ROAR) { trigger(7, vel, 0, src); return; }
   if (!PERC[i]) { trigger(i, vel); return; }
   if (!audioOK()) { $('#hint').style.display = 'inline'; return; }
   perc.port.postMessage(Object.assign({type:'note', note:60, vel:0.2 + 0.8 * vel, pan:0, at:0}, PERC[i]()));
   document.body.classList.add('running');
 }
 const PERC_NAMES = ['Claves', 'Hi-hat', 'Kick', 'Snare', 'Bongo low', 'Bongo high', 'Sheet big', 'Sheet small', 'Drop low', 'Drop high',
-  'Bodhrán', 'Bodh. rim', 'Fried fuzz', 'Geiger', 'Seed', 'Stop'];
-// Banco mostrato sullo schermo: vale per i pad a video e la tastiera del computer, non per l'MPD218 (che ha i suoi tasti banco)
+  'Bodhrán', 'Bodh. rim', 'Fried fuzz', 'Geiger', 'Roar', 'Stop'];
+// Banco mostrato sullo schermo: vale per i pad a video e la tastiera; segue da solo il banco dell'MPD218 al primo pad suonato
 let screenBank = 'A';
 function showBank(b) {
   screenBank = b;
@@ -1821,12 +1853,14 @@ function onMIDI(e) {
   const [st, a, b = 0] = e.data, t = st & 0xf0, ch = (st & 15) + 1;
   if (t === 0x90 && b > 0) {
     monitor(`Note ${a} vel ${b} (ch ${ch})`);
-    if (isBankB(a)) triggerPerc(a - 52, b / 127);
+    if (a >= 36 && a <= 83) { const bk = isBankB(a) ? 'B' : 'A'; if (bk !== screenBank) showBank(bk); }   // lo schermo segue il banco suonato
+    if (isBankB(a)) triggerPerc(a - 52, b / 127, 'm' + a);
     else if (a >= 36 && a <= 83) trigger((a - 36) % 16, b / 127, Math.floor((a - 36) / 16), 'm' + a);
     else if (audioOK()) chipNote({note:quantize(a), vel:b / 127, pan:rpan()});
   } else if (t === 0x80 || (t === 0x90 && b === 0)) {
     setMod('cutoff', 'press', 0);
     if (a >= 36 && a <= 83 && !isBankB(a)) release((a - 36) % 16, 'm' + a);
+    if (isBankB(a)) releasePerc(a - 52, 'm' + a);
   } else if (t === 0xB0) {
     const id = ccMap[a];
     monitor(`CC ${a} = ${b} (ch ${ch})` + (id ? ' → ' + PBYID[id].label : ' · unassigned'));
@@ -1927,10 +1961,13 @@ function buildUI() {
   // banco B: stessa disposizione, percussioni
   for (const r of [12, 8, 4, 0]) for (let i = r; i < r + 4; i++) {
     const el = document.createElement('div');
-    el.className = 'pad ' + (PERC[i] ? 'chip' : 'gen'); el.id = 'padB' + i;
+    el.className = 'pad ' + (PERC[i] ? 'chip' : i === PERC_ROAR ? 'air' : 'gen'); el.id = 'padB' + i;
     el.innerHTML = `<span class="num">${i + 1}</span><span class="nm">${PERC_NAMES[i]}</span><span class="key">key ${ACTIONS[i].key}</span>`;
-    el.addEventListener('pointerdown', ev => { ev.preventDefault();
-      if (!audioOK()) startAudio().then(() => triggerPerc(i, 0.85)); else triggerPerc(i, 0.85); });
+    el.addEventListener('pointerdown', ev => { ev.preventDefault(); const src = 'q' + ev.pointerId;
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+      if (!audioOK()) startAudio().then(() => triggerPerc(i, 0.85, src)); else triggerPerc(i, 0.85, src); });
+    const up = ev => releasePerc(i, 'q' + ev.pointerId);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     $('#padsB').appendChild(el);
   }
   $('#bankA').onclick = () => showBank('A'); $('#bankB').onclick = () => showBank('B');
@@ -1940,9 +1977,9 @@ function buildUI() {
     if (e.key === 'Escape') { panic(); return; }
     if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const i = keyMap[e.key.toLowerCase()]; if (i == null) return;
-    if (screenBank === 'B') triggerPerc(i, 0.85); else trigger(i, 0.85, 0, 'k');
+    if (screenBank === 'B') triggerPerc(i, 0.85, 'kB'); else trigger(i, 0.85, 0, 'k');
   });
-  addEventListener('keyup', e => { const i = keyMap[e.key.toLowerCase()]; if (i != null) release(i, 'k'); });
+  addEventListener('keyup', e => { const i = keyMap[e.key.toLowerCase()]; if (i != null) { release(i, 'k'); releasePerc(i, 'kB'); } });
   addEventListener('blur', () => { swarmRelease(); pushRelease(); });   // se la finestra perde il fuoco, niente tasti "incastrati"
 
   // parametri
