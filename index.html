@@ -134,7 +134,7 @@
   @media (min-width:701px) and (max-width:1100px){main{grid-template-columns:minmax(280px,42%) 1fr}}
 
   /* pad: tasti di plastica con la striscia colorata del gruppo */
-  #pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   main > section{min-width:0}
   .pad{--c:var(--dim);aspect-ratio:1;border-radius:4px;position:relative;cursor:pointer;
        display:flex;flex-direction:column;justify-content:flex-end;padding:8px 8px 12px;
@@ -235,12 +235,16 @@
     #seed{width:70px}
     #status{font-size:11px;padding:6px 10px;gap:2px 14px}
     main{padding:10px;gap:14px}
-    #pads{gap:6px}
+    .pads{gap:6px}
     .pad{padding:6px 6px 10px}
     .pad .num,.pad .gp{font-size:9px}
     #params{gap:10px}
     table{font-size:11px}
   }
+  .pads[hidden]{display:none}
+  .bankbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+  .bankbar h2{margin:0;flex:1 1 auto}
+  .bankbar button.on{background:var(--gen);color:#1a1a12;text-shadow:none}
 </style>
 </head>
 <body>
@@ -279,9 +283,10 @@
 </div>
 <main>
   <section>
-    <h2>Pads · MPD218 bank A (notes 36–51) — bank B: percussion · bank C: same pads, +2 octaves</h2>
-    <div id="pads"></div>
-    <p class="hint">Every hit repeats 1 to 5 times, in time but irregularly.<br><span class="kbd">Computer keyboard: rows 1-4 / Q-R / A-F / Z-V (same layout as the pads, top to bottom).<br></span>
+    <div class="bankbar"><h2>Pads · MPD218</h2><button type="button" id="bankA" class="on" aria-pressed="true">Bank A · Forest</button><button type="button" id="bankB" aria-pressed="false">Bank B · Percussion</button></div>
+    <div id="pads" class="pads"></div>
+    <div id="padsB" class="pads" hidden></div>
+    <p class="hint">Bank A: every hit repeats 1 to 5 times, in time but irregularly. Bank B: one hit per press.<br><span class="kbd">Computer keyboard: rows 1-4 / Q-R / A-F / Z-V (same layout as the pads, top to bottom).<br></span>
     Swarm (pad 12) and Roar (pad 8) stay on while held. Pad aftertouch opens the filter.<br>
     In <b>Auto</b> the Chirp, Wind, Wood, Geiger, Rumble, Rain and Metal pads don't play: they switch that instrument on and off (like the buttons under Randomness).</p>
   </section>
@@ -1763,10 +1768,20 @@ const PERC = [
   () => ({kind:'geiger', decay:0.4, pan:-0.15, x:{rate:90 + Math.random() * 120, tone:0.6}}),                              // 14 geiger
 ];
 function triggerPerc(i, vel) {
+  flashPad('B' + i);
   if (!PERC[i]) { trigger(i, vel); return; }
   if (!audioOK()) { $('#hint').style.display = 'inline'; return; }
   perc.port.postMessage(Object.assign({type:'note', note:60, vel:0.2 + 0.8 * vel, pan:0, at:0}, PERC[i]()));
   document.body.classList.add('running');
+}
+const PERC_NAMES = ['Claves', 'Hi-hat', 'Kick', 'Snare', 'Bongo low', 'Bongo high', 'Sheet big', 'Sheet small', 'Drop low', 'Drop high',
+  'Bodhrán', 'Bodh. rim', 'Fried fuzz', 'Geiger', 'Seed', 'Stop'];
+// Banco mostrato sullo schermo: vale per i pad a video e la tastiera del computer, non per l'MPD218 (che ha i suoi tasti banco)
+let screenBank = 'A';
+function showBank(b) {
+  screenBank = b;
+  $('#pads').hidden = b !== 'A'; $('#padsB').hidden = b !== 'B';
+  for (const x of ['A', 'B']) { const el = $('#bank' + x); el.classList.toggle('on', x === b); el.setAttribute('aria-pressed', x === b); }
 }
 const isBankB = n => n >= 52 && n <= 67;
 function release(i, src) { const a = ACTIONS[i]; if (a && a.up) a.up(src); }
@@ -1885,12 +1900,23 @@ function buildUI() {
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     pads.appendChild(el);
   }
+  // banco B: stessa disposizione, percussioni
+  for (const r of [12, 8, 4, 0]) for (let i = r; i < r + 4; i++) {
+    const el = document.createElement('div');
+    el.className = 'pad ' + (PERC[i] ? 'chip' : 'gen'); el.id = 'padB' + i;
+    el.innerHTML = `<span class="num">${i + 1}</span><span class="nm">${PERC_NAMES[i]}</span><span class="key">key ${ACTIONS[i].key}</span>`;
+    el.addEventListener('pointerdown', ev => { ev.preventDefault();
+      if (!audioOK()) startAudio().then(() => triggerPerc(i, 0.85)); else triggerPerc(i, 0.85); });
+    $('#padsB').appendChild(el);
+  }
+  $('#bankA').onclick = () => showBank('A'); $('#bankB').onclick = () => showBank('B');
   const keyMap = {}; ACTIONS.forEach((a, i) => keyMap[a.key.toLowerCase()] = i);
   $('#stop').onclick = panic;
   addEventListener('keydown', e => {
     if (e.key === 'Escape') { panic(); return; }
     if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-    const i = keyMap[e.key.toLowerCase()]; if (i != null) trigger(i, 0.85, 0, 'k');
+    const i = keyMap[e.key.toLowerCase()]; if (i == null) return;
+    if (screenBank === 'B') triggerPerc(i, 0.85); else trigger(i, 0.85, 0, 'k');
   });
   addEventListener('keyup', e => { const i = keyMap[e.key.toLowerCase()]; if (i != null) release(i, 'k'); });
   addEventListener('blur', () => { swarmRelease(); pushRelease(); });   // se la finestra perde il fuoco, niente tasti "incastrati"
