@@ -179,21 +179,21 @@
   .layers button:not(.on){text-decoration:line-through}
   .prm .cc{font:700 10px var(--f-osd);color:var(--ink);background:var(--c);border-radius:2px;padding:0 4px;margin-left:4px}
   /* fader da mixer/hi-fi anni '90: fessura incassata con tacche, cursore squadrato grigio con la riga colorata */
-  .prm input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:4px 0 0;padding:0;border:none;cursor:pointer;
+  :is(.prm,.pvol) input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:4px 0 0;padding:0;border:none;cursor:pointer;
        background:repeating-linear-gradient(to right,#55525c 0 1px,transparent 1px 10%) 0 0/100% 4px no-repeat,
                   repeating-linear-gradient(to right,#55525c 0 1px,transparent 1px 10%) 0 100%/100% 4px no-repeat}
-  .prm input[type=range]:focus{outline:none}
-  .prm input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:1px;background:#08080a;
+  :is(.prm,.pvol) input[type=range]:focus{outline:none}
+  :is(.prm,.pvol) input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:1px;background:#08080a;
        border-top:1px solid #000;border-bottom:1px solid #ffffff1f;box-shadow:inset 0 1px 2px #000}
-  .prm input[type=range]::-moz-range-track{height:6px;border-radius:1px;background:#08080a;border-bottom:1px solid #ffffff1f}
-  .prm input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:20px;margin-top:-8px;border-radius:2px;
+  :is(.prm,.pvol) input[type=range]::-moz-range-track{height:6px;border-radius:1px;background:#08080a;border-bottom:1px solid #ffffff1f}
+  :is(.prm,.pvol) input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:20px;margin-top:-8px;border-radius:2px;
        border:1px solid #0a0a0c;box-shadow:0 2px 2px #000a,inset 0 1px 0 #fff8;
        background:linear-gradient(to right,transparent 6px,var(--c) 6px 8px,transparent 8px),
                   repeating-linear-gradient(to bottom,#c9c6cf 0 2px,#8f8c96 2px 3px)}
-  .prm input[type=range]::-moz-range-thumb{width:14px;height:20px;border-radius:2px;border:1px solid #0a0a0c;box-shadow:0 2px 2px #000a;
+  :is(.prm,.pvol) input[type=range]::-moz-range-thumb{width:14px;height:20px;border-radius:2px;border:1px solid #0a0a0c;box-shadow:0 2px 2px #000a;
        background:linear-gradient(to right,transparent 6px,var(--c) 6px 8px,transparent 8px),
                   repeating-linear-gradient(to bottom,#c9c6cf 0 2px,#8f8c96 2px 3px)}
-  .prm input[type=range]:active::-webkit-slider-thumb{filter:brightness(1.15)}
+  :is(.prm,.pvol) input[type=range]:active::-webkit-slider-thumb{filter:brightness(1.15)}
   .prm .bar{height:2px;background:var(--line)}
   .prm .bar i{display:block;height:100%;background:var(--c);opacity:.8}
   body.learn .prm{cursor:crosshair;outline:1px dashed var(--line)}
@@ -211,8 +211,8 @@
   /* touch screens: no computer-keyboard hints, bigger faders and buttons */
   @media (pointer:coarse){
     .pad .key,.kbd{display:none}
-    .prm input[type=range]{height:34px}
-    .prm input[type=range]::-webkit-slider-thumb{width:22px;height:30px;margin-top:-13px}
+    :is(.prm,.pvol) input[type=range]{height:34px}
+    :is(.prm,.pvol) input[type=range]::-webkit-slider-thumb{width:22px;height:30px;margin-top:-13px}
     button{padding:9px 12px;font-size:11px}
     .layers button{padding:4px 7px;font-size:11px}
   }
@@ -245,6 +245,12 @@
   .beats i{--off:#12301a;--on:#5dff7a;width:12px;height:12px;border-radius:50%;background:var(--off);box-shadow:inset 0 1px 2px #000,0 0 0 1px #0008}
   .beats i:first-child{--off:#3a1512;--on:#ff4a30}
   .beats i.on{background:var(--on);box-shadow:0 0 9px 1px var(--on),0 0 0 1px #0008}
+  #padsB{align-items:end}
+  .pcell{min-width:0}
+  .pvol{--c:var(--chip);display:block;margin-bottom:4px}
+  .pvol span{display:flex;justify-content:space-between;font:700 10px var(--f-osd);color:var(--dim)}
+  .pvol b{color:var(--c)}
+  :is(.pvol) input[type=range]{margin-top:0}
   .pads[hidden]{display:none}
   .bankbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
   .bankbar h2{margin:0;flex:1 1 auto}
@@ -457,13 +463,15 @@ class Chip extends AudioWorkletProcessor {
           v.ph += (44 + 60 * Math.exp(-v.t / 0.014)) * dt; if (v.ph >= 1) v.ph -= 1;
           s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.085) + 0.35 * Math.sin(6.283185 * 150 * v.t) * Math.exp(-v.t / 0.009);
           amp = v.vel * 2.2;
-        } else if (v.k === 'feltsnare') {                     // rullante coperto: pelle smorzata + cordiera ovattata + "toc"
-          v.ph += 190 * (1 + 0.35 * Math.exp(-v.t / 0.008)) * dt; if (v.ph >= 1) v.ph -= 1;
-          v.nl = (v.nl || 0) + (1 - Math.exp(-6.283185 * 650 * dt)) * (Math.random() * 2 - 1 - (v.nl || 0));   // rumore già scuro
-          s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.022) * 0.4 + v.nl * 2.2 * Math.exp(-v.t / 0.045)
-            + (Math.random() * 2 - 1) * 1.15 * (1 - Math.exp(-v.t / 0.004)) * Math.exp(-v.t / 0.075)   // fruscio di spazzola, un po' più lungo del colpo
-            + 0.45 * Math.sin(6.283185 * 430 * v.t) * Math.exp(-v.t / 0.006);
-          s = Math.tanh(s * 2.2) * 0.62;                       // picchi arrotondati: più presente senza far scattare il limitatore
+        } else if (v.k === 'drysnare') {                      // rullante asciutto: colpo secco, fusto corto, cordiera stretta e subito chiusa
+          if (!v.r1) v.r1 = {x1:0, x2:0, y1:0, y2:0};
+          v.ph += 205 * (1 + 0.5 * Math.exp(-v.t / 0.005)) * dt; if (v.ph >= 1) v.ph -= 1;
+          const nz = Math.random() * 2 - 1;
+          s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.02) * 0.7
+            + Math.sin(6.283185 * 372 * v.t) * Math.exp(-v.t / 0.012) * 0.4     // secondo modo del fusto
+            + bp(v.r1, 2000, 0.7, nz) * 2.4 * Math.exp(-v.t / 0.026)            // cordiera
+            + nz * 0.5 * Math.exp(-v.t / 0.0025);                               // schiocco della bacchetta
+          s = Math.tanh(s * 1.7) * 0.62;
           amp = v.vel * 2.8;
         } else if (v.k === 'clave') {                         // clavette: due seni di legno, corti
           v.ph += v.x.f * dt; if (v.ph >= 1) v.ph -= 1;
@@ -823,7 +831,7 @@ let saveT;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => localStorage.setItem('deepbeep', JSON.stringify(
-    {P, ccMap, mapVer:MAP_VERSION, tonic:S.tonic, scale:S.scale, octave:S.octave, ftype:S.ftype, ftypeVer:2, seed, layers:S.layers, percVer:2})), 300);
+    {P, ccMap, mapVer:MAP_VERSION, tonic:S.tonic, scale:S.scale, octave:S.octave, ftype:S.ftype, ftypeVer:2, seed, layers:S.layers, percVer:2, percVol:S.percVol})), 300);
 }
 function load() {
   PDEF.forEach(p => P[p.id] = p.d);
@@ -835,6 +843,7 @@ function load() {
       if (d.octave) S.octave = d.octave; if (d.ftype && d.ftypeVer === 2) S.ftype = d.ftype;   // salvataggi precedenti: si riparte da 'Nessuno'
       if (d.seed != null) seed = d.seed;
       if (d.layers) Object.assign(S.layers, d.layers);
+      if (Array.isArray(d.percVol)) d.percVol.slice(0, 14).forEach((x, i) => { if (isFinite(x) && x !== null) S.percVol[i] = clamp(+x, PVOL_MIN, PVOL_MAX); });
     }
   } catch (e) {}
 }
@@ -1800,19 +1809,20 @@ const hum = (f, w = 0.015) => f * (1 + (Math.random() * 2 - 1) * w);   // ogni c
 // Nota intonata più vicina a f: nella scala e consonante col drone (o con la tonica se è spento), stesse regole della foresta.
 // Solo fondamentale, terza e quinta: così anche i pad tra loro formano sempre un accordo.
 // Il registro di ogni pad resta il suo; cambiando tonalità, scala o drone cambia la nota dal colpo successivo.
-function tuneHz(f) {
+function tuneHz(f, w = 0.002) {
   const m0 = 69 + 12 * Math.log2(f / 440), s = sc(); let best = Math.round(m0), bd = 99;
   for (let m = Math.ceil(m0 - 7); m <= m0 + 7; m++) {
     const k = s.indexOf(mod(m - S.tonic, 12));
     if (k >= 0 && degW(k) >= 2.5 && Math.abs(m - m0) < bd) { bd = Math.abs(m - m0); best = m; }
   }
-  return hum(440 * Math.pow(2, (best - 69) / 12), 0.002);   // ±3 centesimi: vivo ma intonato
+  return hum(440 * Math.pow(2, (best - 69) / 12), w);   // ±3 centesimi: vivo ma intonato
 }
+const TONI5 = Math.pow(2, -10.1 / 12);   // 5 toni sotto (un filo in più: a parità di distanza vince la nota più bassa)
 const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lunghi = più morbido
-  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(tuneHz(740) * Math.pow(2, -10 / 12)), lp:2600, at:0.0015}}),                                // 1 clavette
+  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(tuneHz(tuneHz(740, 0) * TONI5, 0) * TONI5), lp:2600, at:0.0015}}),                                // 1 clavette
   () => ({kind:'hat', decay:0.1, pan:0.3, x:{f:hum(1), lp:5500, at:0.003}}),                                               // 2 charlie
   () => ({kind:'feltkick', decay:0.36, x:{lp:300, at:0.001}}),                                                  // 3 cassa
-  () => ({kind:'feltsnare', decay:0.28, x:{lp:3000, at:0.0008}}),                                              // 4 rullante
+  () => ({kind:'drysnare', decay:0.14, x:{lp:5000, at:0.0005}}),                                              // 4 rullante
   () => ({kind:'skin', decay:0.3, pan:-0.2, x:{f:tuneHz(196), drop:0.18, dt:0.018, len:0.065, m2:0.18, nz:0.1, nt:0.006, nr:6000, g:1.8, lp:1300, at:0.002}}),  // 5 bongo grave
   () => ({kind:'skin', decay:0.24, pan:0.2, x:{f:tuneHz(294), drop:0.15, dt:0.014, len:0.05, m2:0.18, nz:0.12, nt:0.005, nr:7000, g:1.9, lp:1700, at:0.002}}),  // 6 bongo acuto
   () => ({kind:'sheet', decay:0.6, pan:-0.35, x:{f:tuneHz(220), len:0.17, rt:0.12, fm:0.35, nz:0.1, lp:1300, at:0.005}}),                                // 7 lamiera grande
@@ -1827,13 +1837,23 @@ const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lung
 const PERC_ROAR = 14;
 // Livelli dei pad 1–14 in dB: volume percepito pareggiato (misura pesata K, come i LUFS), con il rullante sopra agli altri
 const PERC_DB = [0.8, 4.5, -4, 1, -3.3, -2.8, -1.5, 0.1, -0.5, 0.4, -5.8, -2.2, -2.2, 6.7];
+// Levette di volume sopra i pad del banco B: da −18 a +12 dB, 0 = livello pareggiato, tutta a sinistra = muto
+const PVOL_MIN = -18, PVOL_MAX = 12;
+S.percVol = Array(14).fill(0);
+const pvolText = d => d <= PVOL_MIN ? 'off' : (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + ' dB';
+function setPercVol(i, d) {
+  S.percVol[i] = Math.max(PVOL_MIN, Math.min(PVOL_MAX, Math.round(d)));
+  const el = $('#pvol' + i); if (el) { el.querySelector('input').value = S.percVol[i]; el.querySelector('b').textContent = pvolText(S.percVol[i]); }
+  save();
+}
 function releasePerc(i, src) { if (i === PERC_ROAR) release(7, src); }
 function triggerPerc(i, vel, src = 'x') {
   flashPad('B' + i);
   if (i === PERC_ROAR) { trigger(7, vel, 0, src); return; }
   if (!PERC[i]) { trigger(i, vel); return; }
   if (!audioOK()) { $('#hint').style.display = 'inline'; return; }
-  perc.port.postMessage(Object.assign({type:'note', note:60, vel:(0.2 + 0.8 * vel) * Math.pow(10, PERC_DB[i] / 20), pan:0, at:0}, PERC[i]()));
+  if (S.percVol[i] <= PVOL_MIN) return;
+  perc.port.postMessage(Object.assign({type:'note', note:60, vel:(0.2 + 0.8 * vel) * Math.pow(10, (PERC_DB[i] + S.percVol[i]) / 20), pan:0, at:0}, PERC[i]()));
   document.body.classList.add('running');
 }
 const PERC_NAMES = ['Claves', 'Hi-hat', 'Kick', 'Snare', 'Bongo low', 'Bongo high', 'Sheet big', 'Sheet small', 'Drop low', 'Drop high',
@@ -1965,7 +1985,7 @@ function buildUI() {
     document.querySelectorAll('.prm.target').forEach(el => el.classList.remove('target'));
     monitor(learnOn ? 'MIDI Learn: tap a parameter, then turn a knob' : ''); };
   $('#resetmap').onclick = () => { ccMap = {...DEFAULT_CC}; refreshCCBadges(); save(); };
-  $('#resetpar').onclick = () => { PDEF.forEach(p => setParam(p.id, p.d)); const f = $('#ftype'); f.value = 'none'; f.onchange({target:f}); };
+  $('#resetpar').onclick = () => { PDEF.forEach(p => setParam(p.id, p.d)); S.percVol.forEach((_, i) => setPercVol(i, 0)); const f = $('#ftype'); f.value = 'none'; f.onchange({target:f}); };
 
   // pad: riga in alto = pad 13-16, riga in basso = pad 1-4 (come sull'MPD218)
   const pads = $('#pads');
@@ -1990,7 +2010,14 @@ function buildUI() {
       if (!audioOK()) startAudio().then(() => triggerPerc(i, 0.85, src)); else triggerPerc(i, 0.85, src); });
     const up = ev => releasePerc(i, 'q' + ev.pointerId);
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    $('#padsB').appendChild(el);
+    if (!PERC[i]) { $('#padsB').appendChild(el); continue; }      // Roar e Stop: niente volume
+    const cell = document.createElement('div'); cell.className = 'pcell';
+    cell.innerHTML = `<label class="pvol" id="pvol${i}" title="Volume (double-click: 0 dB)"><span>Vol<b></b></span><input type="range" min="${PVOL_MIN}" max="${PVOL_MAX}" step="1" aria-label="${PERC_NAMES[i]} volume"></label>`;
+    const sl = cell.querySelector('input');
+    sl.oninput = () => setPercVol(i, +sl.value);
+    sl.ondblclick = () => setPercVol(i, 0);
+    sl.addEventListener('pointerup', () => setTimeout(() => sl.blur()));   // così la tastiera torna subito ai pad
+    cell.appendChild(el); $('#padsB').appendChild(cell); setPercVol(i, S.percVol[i]);
   }
   $('#bankA').onclick = () => showBank('A'); $('#bankB').onclick = () => showBank('B');
   const keyMap = {}; ACTIONS.forEach((a, i) => keyMap[a.key.toLowerCase()] = i);
