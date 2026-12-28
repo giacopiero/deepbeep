@@ -245,16 +245,23 @@
   .beats i{--off:#12301a;--on:#5dff7a;width:12px;height:12px;border-radius:50%;background:var(--off);box-shadow:inset 0 1px 2px #000,0 0 0 1px #0008}
   .beats i:first-child{--off:#3a1512;--on:#ff4a30}
   .beats i.on{background:var(--on);box-shadow:0 0 9px 1px var(--on),0 0 0 1px #0008}
-  #padsB{align-items:end}
-  .pcell{min-width:0}
-  .pvol{--c:var(--chip);display:block;margin-bottom:4px}
-  .pvol span{display:flex;justify-content:space-between;font:700 10px var(--f-osd);color:var(--dim)}
-  .pvol b{color:var(--c)}
-  :is(.pvol) input[type=range]{margin-top:0}
+  .pvol{--c:var(--chip);position:absolute;left:7px;right:7px;top:23px;display:block;cursor:pointer}   /* volume dentro il pad */
+  .pvol input[type=range]{display:block;margin:0}
   .pads[hidden]{display:none}
   .bankbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
   .bankbar h2{margin:0;flex:1 1 auto}
   .bankbar button.on{background:var(--gen);color:#1a1a12;text-shadow:none}
+  /* levetta dentro il pad: sottile, così resta spazio per suonare */
+  .pvol input[type=range]{height:18px}
+  .pvol input[type=range]::-webkit-slider-thumb{width:12px;height:16px;margin-top:-6px}
+  .pvol input[type=range]::-moz-range-thumb{width:12px;height:16px}
+  @media (pointer:coarse){
+    #padsB .pad{aspect-ratio:3/4}
+    .pvol input[type=range]{height:28px}
+    .pvol input[type=range]::-webkit-slider-thumb{width:18px;height:24px;margin-top:-10px}
+  }
+  #padsB .pad{min-height:96px}
+  @media (max-width:1000px){ .bankbar h2{display:none} .beats{margin-right:auto} }
 </style>
 </head>
 <body>
@@ -1819,7 +1826,7 @@ function tuneHz(f, w = 0.002) {
 }
 const TONI5 = Math.pow(2, -10.1 / 12);   // 5 toni sotto (un filo in più: a parità di distanza vince la nota più bassa)
 const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lunghi = più morbido
-  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(tuneHz(tuneHz(740, 0) * TONI5, 0) * TONI5), lp:2600, at:0.0015}}),                                // 1 clavette
+  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(tuneHz(tuneHz(tuneHz(740, 0) * TONI5, 0) * TONI5, 0) * Math.pow(2, 6.1 / 12)), lp:2600, at:0.0015}}),                                // 1 clavette
   () => ({kind:'hat', decay:0.1, pan:0.3, x:{f:hum(1), lp:5500, at:0.003}}),                                               // 2 charlie
   () => ({kind:'feltkick', decay:0.36, x:{lp:300, at:0.001}}),                                                  // 3 cassa
   () => ({kind:'drysnare', decay:0.14, x:{lp:5000, at:0.0005}}),                                              // 4 rullante
@@ -1837,13 +1844,13 @@ const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lung
 const PERC_ROAR = 14;
 // Livelli dei pad 1–14 in dB: volume percepito pareggiato (misura pesata K, come i LUFS), con il rullante sopra agli altri
 const PERC_DB = [0.8, 4.5, -4, 1, -3.3, -2.8, -1.5, 0.1, -0.5, 0.4, -5.8, -2.2, -2.2, 6.7];
-// Levette di volume sopra i pad del banco B: da −18 a +12 dB, 0 = livello pareggiato, tutta a sinistra = muto
+// Levette di volume dentro i pad del banco B: da −18 a +12 dB, 0 = livello pareggiato, tutta a sinistra = muto
 const PVOL_MIN = -18, PVOL_MAX = 12;
 S.percVol = Array(14).fill(0);
 const pvolText = d => d <= PVOL_MIN ? 'off' : (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + ' dB';
 function setPercVol(i, d) {
   S.percVol[i] = Math.max(PVOL_MIN, Math.min(PVOL_MAX, Math.round(d)));
-  const el = $('#pvol' + i); if (el) { el.querySelector('input').value = S.percVol[i]; el.querySelector('b').textContent = pvolText(S.percVol[i]); }
+  const el = $('#padB' + i), sl = el && el.querySelector('input'); if (sl) { sl.value = S.percVol[i]; el.querySelector('b').textContent = pvolText(S.percVol[i]); }
   save();
 }
 function releasePerc(i, src) { if (i === PERC_ROAR) release(7, src); }
@@ -2010,14 +2017,15 @@ function buildUI() {
       if (!audioOK()) startAudio().then(() => triggerPerc(i, 0.85, src)); else triggerPerc(i, 0.85, src); });
     const up = ev => releasePerc(i, 'q' + ev.pointerId);
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    if (!PERC[i]) { $('#padsB').appendChild(el); continue; }      // Roar e Stop: niente volume
-    const cell = document.createElement('div'); cell.className = 'pcell';
-    cell.innerHTML = `<label class="pvol" id="pvol${i}" title="Volume (double-click: 0 dB)"><span>Vol<b></b></span><input type="range" min="${PVOL_MIN}" max="${PVOL_MAX}" step="1" aria-label="${PERC_NAMES[i]} volume"></label>`;
-    const sl = cell.querySelector('input');
+    $('#padsB').appendChild(el);
+    if (!PERC[i]) continue;      // Roar e Stop: niente volume
+    el.insertAdjacentHTML('beforeend', `<b class="gp"></b><label class="pvol" title="Volume (double-click: 0 dB)"><input type="range" min="${PVOL_MIN}" max="${PVOL_MAX}" step="1" aria-label="${PERC_NAMES[i]} volume"></label>`);
+    const sl = el.querySelector('input');
+    for (const ev of ['pointerdown', 'pointerup', 'pointercancel']) el.querySelector('.pvol').addEventListener(ev, e => e.stopPropagation());   // la levetta non suona il pad
     sl.oninput = () => setPercVol(i, +sl.value);
     sl.ondblclick = () => setPercVol(i, 0);
     sl.addEventListener('pointerup', () => setTimeout(() => sl.blur()));   // così la tastiera torna subito ai pad
-    cell.appendChild(el); $('#padsB').appendChild(cell); setPercVol(i, S.percVol[i]);
+    setPercVol(i, S.percVol[i]);
   }
   $('#bankA').onclick = () => showBank('A'); $('#bankB').onclick = () => showBank('B');
   const keyMap = {}; ACTIONS.forEach((a, i) => keyMap[a.key.toLowerCase()] = i);
