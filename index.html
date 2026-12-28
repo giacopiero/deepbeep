@@ -463,6 +463,7 @@ class Chip extends AudioWorkletProcessor {
           s = Math.sin(6.283185 * v.ph) * Math.exp(-v.t / 0.022) * 0.4 + v.nl * 2.2 * Math.exp(-v.t / 0.045)
             + (Math.random() * 2 - 1) * 1.15 * (1 - Math.exp(-v.t / 0.004)) * Math.exp(-v.t / 0.075)   // fruscio di spazzola, un po' più lungo del colpo
             + 0.45 * Math.sin(6.283185 * 430 * v.t) * Math.exp(-v.t / 0.006);
+          s = Math.tanh(s * 2.2) * 0.62;                       // picchi arrotondati: più presente senza far scattare il limitatore
           amp = v.vel * 2.8;
         } else if (v.k === 'clave') {                         // clavette: due seni di legno, corti
           v.ph += v.x.f * dt; if (v.ph >= 1) v.ph -= 1;
@@ -1808,10 +1809,10 @@ function tuneHz(f) {
   return hum(440 * Math.pow(2, (best - 69) / 12), 0.002);   // ±3 centesimi: vivo ma intonato
 }
 const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lunghi = più morbido
-  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(740), lp:2600, at:0.0015}}),                                // 1 clavette
+  () => ({kind:'clave', decay:0.16, pan:-0.25, x:{f:tuneHz(tuneHz(740) * Math.pow(2, -10 / 12)), lp:2600, at:0.0015}}),                                // 1 clavette
   () => ({kind:'hat', decay:0.1, pan:0.3, x:{f:hum(1), lp:5500, at:0.003}}),                                               // 2 charlie
   () => ({kind:'feltkick', decay:0.36, x:{lp:300, at:0.001}}),                                                  // 3 cassa
-  () => ({kind:'feltsnare', decay:0.28, x:{lp:1300, at:0.0008}}),                                              // 4 rullante
+  () => ({kind:'feltsnare', decay:0.28, x:{lp:3000, at:0.0008}}),                                              // 4 rullante
   () => ({kind:'skin', decay:0.3, pan:-0.2, x:{f:tuneHz(196), drop:0.18, dt:0.018, len:0.065, m2:0.18, nz:0.1, nt:0.006, nr:6000, g:1.8, lp:1300, at:0.002}}),  // 5 bongo grave
   () => ({kind:'skin', decay:0.24, pan:0.2, x:{f:tuneHz(294), drop:0.15, dt:0.014, len:0.05, m2:0.18, nz:0.12, nt:0.005, nr:7000, g:1.9, lp:1700, at:0.002}}),  // 6 bongo acuto
   () => ({kind:'sheet', decay:0.6, pan:-0.35, x:{f:tuneHz(220), len:0.17, rt:0.12, fm:0.35, nz:0.1, lp:1300, at:0.005}}),                                // 7 lamiera grande
@@ -1824,13 +1825,15 @@ const PERC = [   // x.lp = passa-basso (Hz), x.at = attacco (s): più bassi/lung
   () => ({kind:'geiger', decay:0.24, pan:-0.15, x:{rate:60 + Math.random() * 60, tone:1, lp:3200, at:0.002}}),             // 14 geiger
 ];
 const PERC_ROAR = 14;
+// Livelli dei pad 1–14 in dB: volume percepito pareggiato (misura pesata K, come i LUFS), con il rullante sopra agli altri
+const PERC_DB = [0.8, 4.5, -4, 1, -3.3, -2.8, -1.5, 0.1, -0.5, 0.4, -5.8, -2.2, -2.2, 6.7];
 function releasePerc(i, src) { if (i === PERC_ROAR) release(7, src); }
 function triggerPerc(i, vel, src = 'x') {
   flashPad('B' + i);
   if (i === PERC_ROAR) { trigger(7, vel, 0, src); return; }
   if (!PERC[i]) { trigger(i, vel); return; }
   if (!audioOK()) { $('#hint').style.display = 'inline'; return; }
-  perc.port.postMessage(Object.assign({type:'note', note:60, vel:0.2 + 0.8 * vel, pan:0, at:0}, PERC[i]()));
+  perc.port.postMessage(Object.assign({type:'note', note:60, vel:(0.2 + 0.8 * vel) * Math.pow(10, PERC_DB[i] / 20), pan:0, at:0}, PERC[i]()));
   document.body.classList.add('running');
 }
 const PERC_NAMES = ['Claves', 'Hi-hat', 'Kick', 'Snare', 'Bongo low', 'Bongo high', 'Sheet big', 'Sheet small', 'Drop low', 'Drop high',
